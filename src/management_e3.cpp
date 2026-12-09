@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
-#include "management_e3_math.hpp"
+#include "management_e3_math.h"
 using namespace Rcpp;
 
 // A single fused pass over living CSR cohort states calculates stand age and

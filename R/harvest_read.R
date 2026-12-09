@@ -130,16 +130,37 @@ harvest_read <- function(path, project, scenario_directory = dirname(path),
 .harvest_read_prescription <- function(rows, duration) {
   keys <- vapply(rows, function(row) row[1L], character(1L))
   name <- rows[[1L]][2L]
+  # Historical directives are optional and have strict positions in this dialect.
+  plant <- character(); prevent <- FALSE
+  j <- which(keys == "Plant")
+  if (length(j)) {
+    if (length(j) != 1L || j != length(rows) || length(rows[[j]]) < 2L)
+      stop("Invalid Plant directive in ", name, ".", call.=FALSE)
+    plant <- rows[[j]][-1L]
+    if (anyDuplicated(plant)) stop("Duplicate planted species.", call.=FALSE)
+    rows <- rows[-j]; keys <- keys[-j]
+  }
+  j <- which(keys == "PreventEstablishment")
+  if (length(j)) {
+    site <- match("SiteSelection", keys)
+    if (length(j) != 1L || is.na(site) || j != site+1L || length(rows[[j]]) != 1L)
+      stop("Invalid PreventEstablishment directive in ", name, ".", call.=FALSE)
+    prevent <- TRUE; rows <- rows[-j]; keys <- keys[-j]
+  }
+  cr <- match("CohortsRemoved", keys)
+  plant_only <- !is.na(cr) && identical(rows[[cr]], c("CohortsRemoved", "PlantOnly"))
+  if (plant_only && (!length(plant) || prevent || cr != length(rows)))
+    stop("PlantOnly requires Plant and no removal rows or exclusion.", call.=FALSE)
   required <- c("StandRanking", "MinimumAge", "SiteSelection", "CohortsRemoved")
   i <- match(required, keys)
   history <- which(keys == "MinimumTimeSinceLastHarvest")
   if (is.na(name) || length(rows[[1L]]) != 2L || anyNA(i) ||
       anyDuplicated(keys[keys %in% required]) || length(history) > 1L ||
-      i[1L] != 2L || i[2L] <= i[1L] + 1L || i[4L] == length(rows) ||
+      i[1L] != 2L || i[2L] <= i[1L] + 1L || (!plant_only && i[4L] == length(rows)) ||
       !identical(i[3:4], i[2L] + length(history) + 1:2) ||
       (length(history) && history != i[2L] + 1L) ||
       !identical(rows[[i[1L]]], c("StandRanking", "Economic")) ||
-      !identical(rows[[i[4L]]], c("CohortsRemoved", "SpeciesList")) ||
+      (!plant_only && !identical(rows[[i[4L]]], c("CohortsRemoved", "SpeciesList"))) ||
       length(rows[[i[2L]]]) != 2L || length(rows[[i[3L]]]) != 4L ||
       rows[[i[3L]]][2L] != "CompleteStandSpread")
     stop("Unsupported Harvest prescription format: ", name,
@@ -154,6 +175,9 @@ harvest_read <- function(path, project, scenario_directory = dirname(path),
                                                     "economic rank", whole = TRUE),
                          merchantable_age = .harvest_read_number(
                            vapply(economics, `[[`, "", 3L), "merchantable age", whole = TRUE))
+  if (plant_only) {
+    rules <- .harvest_validate_rules(NULL)
+  } else {
   removal <- rows[seq.int(i[4L] + 1L, length(rows))]
   if (any(lengths(removal) != 2L))
     stop("Expected species and an age range with optional removal percent in ", name, ".",
@@ -173,6 +197,9 @@ harvest_read <- function(path, project, scenario_directory = dirname(path),
                                                        "cohort removal"))
   if (any(rules$age_min > rules$age_max))
     stop("Reversed Harvest cohort removal age range in ", name, ".", call. = FALSE)
+  }
+  if (length(plant) || prevent)
+    rules <- list(rules=rules, plant=plant, prevent_establishment=prevent)
   bounds <- .harvest_read_number(rows[[i[3L]]][3:4], "block area")
   if (bounds[2L] <= 0 || bounds[1L] > bounds[2L])
     stop("Invalid Harvest block area in ", name, ".", call. = FALSE)

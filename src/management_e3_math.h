@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
-#include "management_e2_math.hpp"
+#include "management_e2_math.h"
 namespace h04e3 {
 struct Prescription {
   int ma, min_age, max_age, first, last, adjacent_limit, adjacent_type, min_harvest_gap;

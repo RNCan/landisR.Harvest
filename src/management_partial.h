@@ -5,7 +5,7 @@
 #include <limits>
 #include <vector>
 #include <unordered_set>
-#include "management_c3_math.hpp"
+#include "management_c3_math.h"
 
 namespace h04e4d {
 constexpr int cell_directions = 8;

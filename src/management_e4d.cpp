@@ -6,8 +6,8 @@
 #include <cstdint>
 #include <unordered_map>
 #include <vector>
-#include "harvest_math.hpp"
-#include "management_e4d_math.hpp"
+#include "harvest_math.h"
+#include "management_e4d_math.h"
 using namespace Rcpp;
 
 // A single fused pass over living CSR cohort states calculates stand age and

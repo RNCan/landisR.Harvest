@@ -6,7 +6,7 @@
 #include <stdexcept>
 #include <unordered_map>
 #include <vector>
-#include "management_b2_math.hpp"
+#include "management_b2_math.h"
 using namespace Rcpp;
 namespace {
 struct Signature {

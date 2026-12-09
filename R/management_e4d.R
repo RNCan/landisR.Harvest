@@ -435,8 +435,25 @@ harvest_step_e4d <- function(simulation,topology,prescriptions,rules_by_prescrip
   if (!is.null(report)) report(0.59, "Indexing selected cells")
   forest <- landisR::landis_csr(simulation)
   events <- plan$events
-  chosen <- unique(as.character(events$Prescription))
-  event_groups <- split(seq_len(nrow(events)), factor(events$Prescription, levels = chosen))
+  pnet_journal <- isTRUE(simulation$pnet_callback_journal)
+  # Planning currently uses the aggregate CSR. Reject revisits, which would
+  # require an immediate authoritative physiological projection before planning.
+  if(pnet_journal) {
+    if(allocation_mode!="landis_compatible") stop("PnET Harvest requires landis_compatible allocation.")
+    if(anyDuplicated(unlist(events$cells,use.names=FALSE))) stop("PnET Harvest revisits require interleaved projection; unsupported.")
+  }
+  requests <- list(); last_visit <- 0L
+  if (pnet_journal) {
+    # Only disjoint sites: independent edits may still be batched, but journal
+    # visits must follow the plan, not a global regrouping by prescription.
+    event_groups <- .harvest_ordered_event_groups(events)
+    chosen <- vapply(event_groups, function(k) as.character(events$Prescription[k[1L]]), character(1L))
+    event_group <- integer(nrow(events))
+    for (i in seq_along(event_groups)) event_group[event_groups[[i]]] <- i
+  } else {
+    chosen <- unique(as.character(events$Prescription))
+    event_groups <- split(seq_len(nrow(events)), factor(events$Prescription, levels = chosen))
+  }
   preserve_order <- allocation_mode == "landis_compatible"
   # Only group independent edits and use the exact, order-preserving state key.
   # Zero-biomass cohorts are ignored by that key, so retain sequential
@@ -460,6 +477,8 @@ harvest_step_e4d <- function(simulation,topology,prescriptions,rules_by_prescrip
       report(0.61 + 0.24 * (i - 1L) / length(chosen),
              sprintf("Applying treatments %d/%d", i, length(chosen)))
     pres <- chosen[i]
+    # Internal list key is unique even when a prescription recurs later.
+    group_key <- if (pnet_journal) as.character(i) else pres
     k <- event_groups[[i]]
     target <- as.integer(unlist(events$cells[k], use.names = FALSE))
     if (!length(target)) {
@@ -468,12 +487,25 @@ harvest_step_e4d <- function(simulation,topology,prescriptions,rules_by_prescrip
     }
     treatment_name <- if ("treatment" %in% names(events)) events$treatment[k[1L]] else pres
     treatment <- .harvest_treatment(rules_by_prescription[[treatment_name]], species)
+    plant_only <- pnet_journal && !nrow(treatment$rules)
+    if (plant_only && (!length(treatment$plant) || treatment$prevent_establishment))
+      stop("Native empty-removal treatment requires planting and no exclusion.")
     timer("preparation_traitements")
-    if (batch) {
+    if (plant_only) {
+      # LANDIS-II PlantOnly selects sites but never calls the biomass-removal delegate.
+      # Reuse legacy zero-credit accounting, without the detailed removal journal.
+      pos <- match(target, as.integer(forest$cell_id))
+      if (anyNA(pos)) stop("Unknown PlantOnly cell.")
+      res <- .harvest_remove_at_positions(forest, as.integer(forest$cell_id),
+                                         pos, species, treatment$rules, journal=FALSE)
+      if (length(res$changed_cells) || any(res$sites$removed_g_m2 != 0))
+        stop("PlantOnly unexpectedly removed biomass.")
+      res$cohort_requests <- .harvest_empty_pnet_requests()
+    } else if (batch) {
       indices <- sequence(event_sizes[k], from = event_starts[k])
       timer("indexation_cellules")
       res <- .harvest_remove_at_positions(forest, as.integer(forest$cell_id),
-                                          positions[indices], species, treatment$rules)
+                                          positions[indices], species, treatment$rules, journal=pnet_journal)
       timer("prelevements_cpp")
       if (length(res$changed_cells)) {
         replacement[[i]] <- res$replacement
@@ -488,16 +520,21 @@ harvest_step_e4d <- function(simulation,topology,prescriptions,rules_by_prescrip
       current <- res$simulation
     }
     if (length(treatment$plant)) {
-      planted_species[[pres]] <- treatment$plant
-      planting[[pres]] <- data.frame(
+      planted_species[[group_key]] <- treatment$plant
+      planting[[group_key]] <- data.frame(
         cell_id = rep.int(target, length(treatment$plant)),
         species = rep(treatment$plant, each = length(target))
       )
     }
     if (treatment$prevent_establishment)
-      excluded[[pres]] <- res$changed_cells
-    effects[[pres]]<-res$effects
-    z<-res$sites;z$prescription<-pres;sites[[pres]]<-z
+      excluded[[group_key]] <- res$changed_cells
+    if(pnet_journal) {
+      q <- res$cohort_requests
+      if(!is.data.frame(q)) stop("Missing Harvest native cohort requests.")
+      if(nrow(q)) {q$visit <- q$visit+last_visit;last_visit <- max(q$visit);q$prescription <- rep(treatment_name,nrow(q));requests[[length(requests)+1L]] <- q}
+    }
+    effects[[group_key]]<-res$effects
+    z<-res$sites;z$prescription<-pres;sites[[group_key]]<-z
     timer("preparation_effets_et_plantation")
   }
   if (batch && any(lengths(journal))) {
@@ -549,10 +586,11 @@ harvest_step_e4d <- function(simulation,topology,prescriptions,rules_by_prescrip
   if (NROW(plant)) rownames(plant) <- NULL
   exclude <- as.integer(unlist(excluded, use.names = FALSE))
   if (length(planted_species) || length(excluded)) {
-    ev$plant_species <- I(lapply(ev$Prescription, function(pres)
-      as.character(planted_species[[pres]])))
-    ev$establishment_excluded <- I(Map(function(pres, cells)
-      intersect(cells, excluded[[pres]]), ev$Prescription, ev$cells))
+    keys <- if (pnet_journal) as.character(event_group) else ev$Prescription
+    ev$plant_species <- I(lapply(keys, function(key)
+      as.character(planted_species[[key]])))
+    ev$establishment_excluded <- I(Map(function(key, cells)
+      intersect(cells, excluded[[key]]), keys, ev$cells))
   }
   if (NROW(plant) || length(exclude))
     current <- landisR::landis_schedule_establishment(current, plant, exclude)
@@ -561,6 +599,7 @@ harvest_step_e4d <- function(simulation,topology,prescriptions,rules_by_prescrip
   out <- list(simulation=current,plan=plan,events=ev,history=plan$history,
     effects=if(length(effects))do.call(rbind,effects)else data.frame(),
     sites=all_sites,landis_rng_offset_end=plan$landis_rng_offset_end)
+  if(pnet_journal) out$cohort_requests <- do.call(rbind,c(list(.harvest_empty_pnet_requests()),requests))
   timer("assemblage_sorties")
   timer()
   out

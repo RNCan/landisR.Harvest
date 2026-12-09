@@ -2,7 +2,7 @@
 #include <vector>
 #include <algorithm>
 #include <cmath>
-#include "management_b2_math.hpp"
+#include "management_b2_math.h"
 using namespace Rcpp;
 // One compact CSR state shared across cells. Cohort species_id is zero based.
 // Multiple MAs may use different economic species-rank tables.

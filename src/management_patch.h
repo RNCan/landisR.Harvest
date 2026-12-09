@@ -1,7 +1,7 @@
 #ifndef LANDISR_MANAGEMENT_PATCH_HPP
 #define LANDISR_MANAGEMENT_PATCH_HPP
 
-#include "management_partial.hpp"
+#include "management_partial.h"
 
 namespace h04e4d {
 

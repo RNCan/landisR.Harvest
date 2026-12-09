@@ -8,8 +8,8 @@
 #include <utility>
 #include <tuple>
 #include <vector>
-#include "management_b2_math.hpp"
-#include "management_partial.hpp"
+#include "management_b2_math.h"
+#include "management_partial.h"
 using namespace Rcpp;
 
 // Read-only, once-per-topology rook adjacency cache. Sparse pairs only.

@@ -26,7 +26,7 @@ The reader supports the LANDIS-II syntax used by the 6est scenario:
 \code{MinimumTimeSinceLastHarvest}, \code{CompleteStandSpread},
 \code{SpeciesList} removal rules and percentage-of-area assignments in
 \code{HarvestImplementations}. An age range without a percentage specifies
-100 percent removal. The harvest engine also accepts other prescription
+100 percent removal. The v89.2 candidate also parses the historical Plant, PlantOnly and PreventEstablishment directives in this dialect. PlantOnly schedules planting without crediting harvested area or biomass. The new parser and native PnET producer require R qualification. SingleRepeat import is not supported by this reader. The harvest engine also accepts other prescription
 types through the table interface. Output-file settings in the input are for
 LANDIS-II. Set the output paths and formats in the R simulation script.
 
@@ -40,7 +40,7 @@ argument of \code{\link{harvest_extension}}. It is a list with
 \code{management} (\code{cell_id}, \code{management_area},
 \code{stand}), \code{prescriptions} (including a list column of economic
 ranking tables), \code{rules_by_prescription} (named cohort-removal
-tables), and \code{timestep} (years).
+tables or lists containing rules and establishment directives), and \code{timestep} (years).
 }
 \examples{
 \dontrun{

@@ -7,8 +7,8 @@
 #include <numeric>
 #include <stdexcept>
 #include <vector>
-#include "management_e2_math.hpp"
-#include "management_patch.hpp"
+#include "management_e2_math.h"
+#include "management_patch.h"
 #include <landisR/array_sort.hpp>
 namespace h04e4d {
 struct Prescription {

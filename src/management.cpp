@@ -1,7 +1,7 @@
 #include <Rcpp.h>
 #include <vector>
 #include <cmath>
-#include "management_math.hpp"
+#include "management_math.h"
 using namespace Rcpp;
 // All indices are zero-based except cell_state, which is the core's one-based index.
 RcppExport SEXP h04_plan(SEXP states_,SEXP cell_state_,SEXP positions_,SEXP stand_offsets_,SEXP ma_offsets_,SEXP targets_,SEXP minima_) {

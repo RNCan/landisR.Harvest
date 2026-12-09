@@ -135,11 +135,14 @@ harvest_extension <- function(management, prescriptions, rules_by_prescription,
     if (year %% state$timestep != 0L) {
       report <- getOption("landisR.progress.report")
       if (!is.null(report)) report(0, "Harvest not scheduled")
-      return(list(simulation = simulation, state = state))
+      out <- list(simulation = simulation, state = state)
+      if(isTRUE(simulation$pnet_callback_journal)) out$cohort_requests <- .harvest_empty_pnet_requests()
+      return(out)
     }
     if (landis_order && is.null(state$topology$d2_neighbors$landis_order))
       state$topology <- .harvest_prepare_adjacency(simulation, state$topology, landis_order = TRUE)
-    result <- harvest_step(simulation, state$topology, prescriptions, rules_by_prescription,
+    effective <- if(is.null(state$prescriptions_override)) prescriptions else state$prescriptions_override
+    result <- harvest_step(simulation, state$topology, effective, rules_by_prescription,
                            history = state$history, year = year, seed = state$seed,
                            rng_offset = if (is.null(simulation$landis_rng)) state$rng_offset else 0,
                            allocation_mode = allocation_mode, harvest_timestep = state$timestep,
@@ -148,9 +151,28 @@ harvest_extension <- function(management, prescriptions, rules_by_prescription,
                            progress = FALSE)
     state$history <- result$history
     state$rng_offset <- result$landis_rng_offset_end
-    list(simulation = result$simulation, state = state, events = result$events)
+    out <- list(simulation = result$simulation, state = state, events = result$events)
+    if(isTRUE(simulation$pnet_callback_journal)) out$cohort_requests <- result$cohort_requests
+    out
   }
 
-  structure(landisR::landis_extension(step, initialize, phase = "before_succession"),
-            progress_label = "Biomass Harvest")
+  update_state <- function(state,simulation,changes) {
+    keys <- c("management_area","prescription","fraction")
+    if(!is.data.frame(changes)||!nrow(changes)||!setequal(names(changes),keys)||anyDuplicated(names(changes))) stop("Supply management_area, prescription and fraction only.")
+    if(!is.numeric(changes$management_area)||any(!is.finite(changes$management_area)|changes$management_area!=trunc(changes$management_area))||!is.character(changes$prescription)||anyNA(changes$prescription)||any(!nzchar(changes$prescription))||!is.numeric(changes$fraction)||any(!is.finite(changes$fraction)|changes$fraction<0|changes$fraction>1)) stop("Invalid Harvest fraction update.")
+    if(allocation_mode=="landis_compatible"&&any(changes$fraction==0)) stop("LANDIS-II refuses zero percent implementation.")
+    p <- if(is.null(state$prescriptions_override)) prescriptions else state$prescriptions_override
+    key <- function(x) paste(x$management_area,x$prescription,sep="\r")
+    at <- match(key(changes),key(p))
+    if(anyDuplicated(key(changes))||anyNA(at)) stop("Unknown or repeated Harvest prescription.")
+    p$fraction[at] <- changes$fraction
+    p <- .harvest_validate_prescriptions(p)
+    .harvest_validate_treatments(p,rules_by_prescription,as.character(landisR::landis_csr(simulation)$species))
+    state$prescriptions_override <- p
+    state
+  }
+
+  landisR::landis_disturbance_producer(
+    structure(landisR::landis_extension(step, initialize, phase = "before_succession"),
+              progress_label = "Biomass Harvest"), "harvest", update_state=update_state)
 }

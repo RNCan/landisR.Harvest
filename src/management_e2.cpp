@@ -2,7 +2,7 @@
 #include <cmath>
 #include <cstdint>
 #include <vector>
-#include "management_e2_math.hpp"
+#include "management_e2_math.h"
 using namespace Rcpp;
 RcppExport SEXP h04e2_plan(SEXP so_,SEXP mo_,SEXP first_,SEXP ages_,SEXP rank_,
   SEXP ma_,SEXP fraction_,SEXP type_,SEXP minimum_,SEXP maximum_,SEXP begin_,SEXP end_,

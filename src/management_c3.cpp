@@ -4,8 +4,8 @@
 #include <numeric>
 #include <vector>
 #include <cstdint>
-#include "management_b2_math.hpp"
-#include "management_c3_math.hpp"
+#include "management_b2_math.h"
+#include "management_c3_math.h"
 using namespace Rcpp;
 // Separate LANDIS-II RNG stream for H04-C3 reference parity. It is NOT the
 // landisR succession RNG. The caller must supply the number of draws already

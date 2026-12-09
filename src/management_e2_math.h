@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <stdexcept>
 #include <vector>
-#include "management_c3_math.hpp"
+#include "management_c3_math.h"
 
 namespace h04e2 {
 struct Prescription {

@@ -18,7 +18,8 @@ harvest_apply_cells <- function(simulation, cells, rules=NULL, clearcut=FALSE,
   if (clearcut && !is.null(rules)) stop("clearcut and rules are mutually exclusive")
   rules <- .harvest_validate_rules(rules, sp)
   if (!is.null(timer)) timer("validation_prelevements")
-  ans <- .harvest_remove_at_positions(forest, ids, positions, sp, rules, clearcut)
+  ans <- .harvest_remove_at_positions(forest, ids, positions, sp, rules, clearcut,
+                                     journal=isTRUE(simulation$pnet_callback_journal))
   if (!is.null(timer)) timer("prelevements_cpp")
   # Single commit, no expansion of unaffected cohorts; no RNG or time advance.
   if (length(ans$changed_cells)) {
@@ -40,8 +41,8 @@ harvest_apply_cells <- function(simulation, cells, rules=NULL, clearcut=FALSE,
 }
 
 .harvest_remove_at_positions <- function(forest, ids, positions, species, rules,
-                                         clearcut = FALSE) {
-  .Call("h03_apply", forest$states, as.integer(forest$cell_state),
+                                         clearcut = FALSE, journal = FALSE) {
+  .Call(if(journal) "h03_apply_journal" else "h03_apply", forest$states, as.integer(forest$cell_state),
         ids, as.integer(positions), species,
         as.integer(match(rules$species, species) - 1L),
         as.numeric(rules$age_min), as.numeric(rules$age_max), as.numeric(rules$fraction),
